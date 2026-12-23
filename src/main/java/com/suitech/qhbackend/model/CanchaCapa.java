@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Entity
 @Table(name = "cancha_capa")
-public class CanchaCapa {
+public class CanchaCapa implements CanchaCycleTarget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,6 +35,14 @@ public class CanchaCapa {
     
     private String lastUpdatedBy;
     private LocalDateTime updatedAt;
+
+    // Pase de COMPACTADO -> POR_CICLONEAR: aprobación de Laboratorio y Geotecnia (o ADMIN)
+    private Boolean labApproved;
+    private String labApprovedBy;
+    private LocalDateTime labApprovedAt;
+    private Boolean geoApproved;
+    private String geoApprovedBy;
+    private LocalDateTime geoApprovedAt;
 
     @PrePersist
     @PreUpdate
