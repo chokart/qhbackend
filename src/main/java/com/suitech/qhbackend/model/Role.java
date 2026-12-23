@@ -2,5 +2,8 @@ package com.suitech.qhbackend.model;
 
 public enum Role {
     USER,
-    ADMIN
+    ADMIN,
+    OPERADOR,
+    GEOTECNIA,
+    LABORATORIO
 }
