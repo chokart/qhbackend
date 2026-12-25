@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,6 +40,7 @@ public class DatabaseMigration implements CommandLineRunner {
 
     private static final String USER_TABLE = "_user";
     private static final String PENDIENTE_TABLE = "pendiente";
+    private static final String WORK_GROUP_TABLE = "work_group";
 
     private final JdbcTemplate jdbc;
 
@@ -59,6 +61,11 @@ public class DatabaseMigration implements CommandLineRunner {
             migratePendienteCriticidad();
         } catch (Exception e) {
             log.error("No se pudo ejecutar la migración de pendiente.criticidad: {}", e.getMessage(), e);
+        }
+        try {
+            migrateGroupNames();
+        } catch (Exception e) {
+            log.error("No se pudo ejecutar la migración de nombres de guardias/grupos: {}", e.getMessage(), e);
         }
     }
 
@@ -141,6 +148,65 @@ public class DatabaseMigration implements CommandLineRunner {
         if (updated > 0) {
             log.info("Se normalizó la criticidad de {} pendiente(s) existentes a MEDIO", updated);
         }
+    }
+
+    /**
+     * Renombra las guardias existentes: GUARDIA 1 a 4 se mantienen y
+     * GUARDIA 5..12 pasan a llamarse GRUPO 1..8 conservando sus IDs,
+     * operadores y programas. Es idempotente: si el nombre nuevo ya existe,
+     * se fusionan los operadores en el grupo destino y se elimina el origen.
+     */
+    void migrateGroupNames() {
+        Integer tableCount = jdbc.queryForObject(
+                "select count(*) from information_schema.tables where table_name = ?",
+                Integer.class,
+                WORK_GROUP_TABLE
+        );
+        if (tableCount == null || tableCount == 0) return;
+
+        for (Map.Entry<String, String> rename : groupRenames().entrySet()) {
+            String oldName = rename.getKey();
+            String newName = rename.getValue();
+
+            List<Integer> sourceIds = jdbc.query(
+                    "select id from " + WORK_GROUP_TABLE + " where name = ?",
+                    (rs, rowNum) -> rs.getInt(1),
+                    oldName
+            );
+            if (sourceIds.isEmpty()) continue;
+            Integer sourceId = sourceIds.get(0);
+
+            List<Integer> targetIds = jdbc.query(
+                    "select id from " + WORK_GROUP_TABLE + " where name = ?",
+                    (rs, rowNum) -> rs.getInt(1),
+                    newName
+            );
+            if (targetIds.isEmpty()) {
+                jdbc.update("update " + WORK_GROUP_TABLE + " set name = ? where id = ?", newName, sourceId);
+                log.info("Guardia '{}' renombrada a '{}'", oldName, newName);
+            } else {
+                Integer targetId = targetIds.get(0);
+                int moved = jdbc.update(
+                        "update \"operator\" set group_id = ? where group_id = ?",
+                        targetId, sourceId
+                );
+                jdbc.update("delete from " + WORK_GROUP_TABLE + " where id = ?", sourceId);
+                log.info("Guardia '{}' fusionada con '{}' ({} operador(es))", oldName, newName, moved);
+            }
+        }
+    }
+
+    static Map<String, String> groupRenames() {
+        Map<String, String> renames = new LinkedHashMap<>();
+        renames.put("GUARDIA 5", "GRUPO 1");
+        renames.put("GUARDIA 6", "GRUPO 2");
+        renames.put("GUARDIA 7", "GRUPO 3");
+        renames.put("GUARDIA 8", "GRUPO 4");
+        renames.put("GUARDIA 9", "GRUPO 5");
+        renames.put("GUARDIA 10", "GRUPO 6");
+        renames.put("GUARDIA 11", "GRUPO 7");
+        renames.put("GUARDIA 12", "GRUPO 8");
+        return renames;
     }
 
     static String buildRoleCheck() {
