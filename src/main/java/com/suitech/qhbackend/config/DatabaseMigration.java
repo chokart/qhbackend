@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 public class DatabaseMigration implements CommandLineRunner {
 
     private static final String USER_TABLE = "_user";
+    private static final String PENDIENTE_TABLE = "pendiente";
 
     private final JdbcTemplate jdbc;
 
@@ -43,9 +44,19 @@ public class DatabaseMigration implements CommandLineRunner {
     public void run(String... args) {
         try {
             if (!isPostgres()) return;
+        } catch (Exception e) {
+            log.error("No se pudo detectar el motor de base de datos: {}", e.getMessage(), e);
+            return;
+        }
+        try {
             migrateUserRoleColumn();
         } catch (Exception e) {
             log.error("No se pudo ejecutar la migración de _user.role: {}", e.getMessage(), e);
+        }
+        try {
+            migratePendienteCriticidad();
+        } catch (Exception e) {
+            log.error("No se pudo ejecutar la migración de pendiente.criticidad: {}", e.getMessage(), e);
         }
     }
 
@@ -101,6 +112,25 @@ public class DatabaseMigration implements CommandLineRunner {
             jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" DROP CONSTRAINT " + quotedName);
             jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" ADD CONSTRAINT " + quotedName + " " + expectedCheck);
             log.info("Restricción _user.role '{}' actualizada para permitir todos los roles ({})", name, Arrays.toString(Role.values()));
+        }
+    }
+
+    /**
+     * Los pendientes existentes (creados antes de la columna criticidad)
+     * pueden quedar con criticidad NULL tras el ALTER de Hibernate;
+     * se normalizan a MEDIO, que es el valor por defecto del enum.
+     */
+    void migratePendienteCriticidad() {
+        Integer columns = jdbc.queryForObject(
+                "select count(*) from information_schema.columns where table_name = ? and column_name = 'criticidad'",
+                Integer.class,
+                PENDIENTE_TABLE
+        );
+        if (columns == null || columns == 0) return;
+
+        int updated = jdbc.update("update pendiente set criticidad = 'MEDIO' where criticidad is null");
+        if (updated > 0) {
+            log.info("Se normalizó la criticidad de {} pendiente(s) existentes a MEDIO", updated);
         }
     }
 

@@ -4,6 +4,7 @@ import com.suitech.qhbackend.dto.PendienteRequest;
 import com.suitech.qhbackend.dto.PendienteResponse;
 import com.suitech.qhbackend.dto.PendienteUpdateRequest;
 import com.suitech.qhbackend.model.Pendiente;
+import com.suitech.qhbackend.model.PendienteCriticidad;
 import com.suitech.qhbackend.model.PendienteStatus;
 import com.suitech.qhbackend.model.PendienteUpdate;
 import com.suitech.qhbackend.repository.PendienteRepository;
@@ -45,6 +46,7 @@ public class PendienteService {
                 .area(area)
                 .fechaCreacion(LocalDateTime.now())
                 .estado(request.getEstado() != null ? request.getEstado() : PendienteStatus.PENDIENTE)
+                .criticidad(request.getCriticidad() != null ? request.getCriticidad() : PendienteCriticidad.MEDIO)
                 .avance(validateAvance(request.getAvance(), 0))
                 .creadoPor(username)
                 .build();
@@ -71,6 +73,9 @@ public class PendienteService {
         }
         if (request.getEstado() != null) {
             pendiente.setEstado(request.getEstado());
+        }
+        if (request.getCriticidad() != null) {
+            pendiente.setCriticidad(request.getCriticidad());
         }
         if (request.getAvance() != null) {
             pendiente.setAvance(validateAvance(request.getAvance(), pendiente.getAvance()));

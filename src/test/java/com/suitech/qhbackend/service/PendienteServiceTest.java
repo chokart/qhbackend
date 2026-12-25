@@ -4,6 +4,7 @@ import com.suitech.qhbackend.dto.PendienteRequest;
 import com.suitech.qhbackend.dto.PendienteResponse;
 import com.suitech.qhbackend.dto.PendienteUpdateRequest;
 import com.suitech.qhbackend.model.Pendiente;
+import com.suitech.qhbackend.model.PendienteCriticidad;
 import com.suitech.qhbackend.model.PendienteStatus;
 import com.suitech.qhbackend.repository.PendienteRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,10 +51,52 @@ class PendienteServiceTest {
         assertEquals("Revisar berma norte", res.getDetalle());
         assertEquals("Geotecnia", res.getArea());
         assertEquals(PendienteStatus.PENDIENTE, res.getEstado());
+        assertEquals(PendienteCriticidad.MEDIO, res.getCriticidad());
         assertEquals(0, res.getAvance());
         assertEquals("jperez", res.getCreadoPor());
         assertNotNull(res.getFechaCreacion());
         assertTrue(res.getUpdates().isEmpty());
+    }
+
+    @Test
+    void createStoresRequestedCriticidad() {
+        stubSaveEcho();
+        PendienteRequest req = new PendienteRequest();
+        req.setDetalle("Reparar compuerta");
+        req.setArea("Dique Principal");
+        req.setCriticidad(PendienteCriticidad.ALTO);
+
+        PendienteResponse res = service.create(req, "jperez");
+
+        assertEquals(PendienteCriticidad.ALTO, res.getCriticidad());
+    }
+
+    @Test
+    void updateChangesCriticidadOnlyWhenProvided() {
+        Pendiente existente = Pendiente.builder()
+                .id(9L)
+                .detalle("Pendiente de prueba")
+                .area("Planta")
+                .estado(PendienteStatus.PENDIENTE)
+                .criticidad(PendienteCriticidad.BAJO)
+                .avance(15)
+                .fechaCreacion(LocalDateTime.now().minusDays(2))
+                .creadoPor("creador")
+                .updates(new ArrayList<>())
+                .build();
+        when(repository.findById(9L)).thenReturn(Optional.of(existente));
+        stubSaveEcho();
+
+        PendienteRequest soloDetalle = new PendienteRequest();
+        soloDetalle.setDetalle("Detalle actualizado");
+        PendienteResponse trasDetalle = service.update(9L, soloDetalle, "mgarcia");
+        assertEquals(PendienteCriticidad.BAJO, trasDetalle.getCriticidad());
+
+        PendienteRequest cambiaCriticidad = new PendienteRequest();
+        cambiaCriticidad.setCriticidad(PendienteCriticidad.ALTO);
+        PendienteResponse trasCriticidad = service.update(9L, cambiaCriticidad, "mgarcia");
+        assertEquals(PendienteCriticidad.ALTO, trasCriticidad.getCriticidad());
+        assertEquals("Detalle actualizado", trasCriticidad.getDetalle());
     }
 
     @Test

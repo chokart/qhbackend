@@ -36,6 +36,11 @@ public class Pendiente {
     @Builder.Default
     private PendienteStatus estado = PendienteStatus.PENDIENTE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "varchar(64) default 'MEDIO'")
+    @Builder.Default
+    private PendienteCriticidad criticidad = PendienteCriticidad.MEDIO;
+
     @Column(nullable = false)
     @Builder.Default
     private Integer avance = 0; // 0 a 100

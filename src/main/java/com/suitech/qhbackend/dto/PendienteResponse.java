@@ -1,6 +1,7 @@
 package com.suitech.qhbackend.dto;
 
 import com.suitech.qhbackend.model.Pendiente;
+import com.suitech.qhbackend.model.PendienteCriticidad;
 import com.suitech.qhbackend.model.PendienteStatus;
 import lombok.Builder;
 import lombok.Data;
@@ -17,6 +18,7 @@ public class PendienteResponse {
     private LocalDateTime fechaCreacion;
     private String area;
     private PendienteStatus estado;
+    private PendienteCriticidad criticidad;
     private Integer avance;
     private String creadoPor;
     private String actualizadoPor;
@@ -30,6 +32,7 @@ public class PendienteResponse {
                 .fechaCreacion(p.getFechaCreacion())
                 .area(p.getArea())
                 .estado(p.getEstado())
+                .criticidad(p.getCriticidad() != null ? p.getCriticidad() : PendienteCriticidad.MEDIO)
                 .avance(p.getAvance())
                 .creadoPor(p.getCreadoPor())
                 .actualizadoPor(p.getActualizadoPor())
