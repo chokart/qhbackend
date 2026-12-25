@@ -22,12 +22,14 @@ import java.util.stream.Collectors;
  *
  * Con Hibernate 6 las columnas @Enumerated(EnumType.STRING) se crean con una
  * restricción CHECK (o tipo enum nativo en PostgreSQL) que enumera los valores
- * válidos al momento de crear la tabla. Al agregar nuevos roles al enum Role
- * (OPERADOR, GEOTECNIA, LABORATORIO), un esquema ya existente conserva la
- * restricción antigua y rechaza los valores nuevos al registrar usuarios.
+ * válidos al momento de crear la tabla. Al agregar o renombrar valores del
+ * enum Role (OPERACIONES, GEOTECNIA, LABORATORIO), un esquema ya existente
+ * conserva la restricción antigua y rechaza los valores nuevos al registrar
+ * usuarios.
  *
  * Esta migración es idempotente: revisa la columna _user.role y la habilita
- * para todos los valores actuales de Role.
+ * para todos los valores actuales de Role. Además renombra los valores
+ * anteriores: OPERADOR -> OPERACIONES.
  */
 @Slf4j
 @Component
@@ -112,6 +114,13 @@ public class DatabaseMigration implements CommandLineRunner {
             jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" DROP CONSTRAINT " + quotedName);
             jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" ADD CONSTRAINT " + quotedName + " " + expectedCheck);
             log.info("Restricción _user.role '{}' actualizada para permitir todos los roles ({})", name, Arrays.toString(Role.values()));
+        }
+
+        // 3) Renombrar roles antiguos. Se hace después de actualizar las
+        // restricciones CHECK para que el nuevo valor esté permitido.
+        int renamed = jdbc.update("update \"" + USER_TABLE + "\" set role = 'OPERACIONES' where role = 'OPERADOR'");
+        if (renamed > 0) {
+            log.info("Se migraron {} usuario(s) del rol OPERADOR a OPERACIONES", renamed);
         }
     }
 

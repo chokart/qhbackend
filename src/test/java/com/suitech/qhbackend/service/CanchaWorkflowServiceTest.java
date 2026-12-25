@@ -24,7 +24,7 @@ class CanchaWorkflowServiceTest {
     @Test
     void testFullCycleAndLabGeoApprovalFlow() {
         Cancha cancha = Cancha.builder().number(1).status(CanchaStatus.POR_CICLONEAR).build();
-        Authentication op = auth("op1", "OPERADOR");
+        Authentication op = auth("op1", "OPERACIONES");
         Authentication lab = auth("lab1", "LABORATORIO");
         Authentication geo = auth("geo1", "GEOTECNIA");
 
@@ -40,7 +40,7 @@ class CanchaWorkflowServiceTest {
         assertThrows(CanchaWorkflowService.WorkflowException.class,
                 () -> service.applyStatusTransition(cancha, CanchaStatus.POR_CICLONEAR, op));
 
-        // OPERADOR no puede aprobar
+        // OPERACIONES no puede aprobar
         CanchaWorkflowService.WorkflowException ex = assertThrows(CanchaWorkflowService.WorkflowException.class,
                 () -> service.applyApproval(cancha, null, op));
         assertTrue(ex.isForbidden());
@@ -63,7 +63,7 @@ class CanchaWorkflowServiceTest {
     @Test
     void testSkipStepRejectedForOperatorButAdminCanApproveFull() {
         Cancha cancha = Cancha.builder().number(2).status(CanchaStatus.POR_CICLONEAR).build();
-        Authentication op = auth("op1", "OPERADOR");
+        Authentication op = auth("op1", "OPERACIONES");
         Authentication admin = auth("admin", "ADMIN");
 
         assertThrows(CanchaWorkflowService.WorkflowException.class,

@@ -20,14 +20,21 @@ class DatabaseMigrationTest {
         assertTrue(DatabaseMigration.checkAllowsAllRoles(generated));
         assertTrue(generated.contains("'USER'"));
         assertTrue(generated.contains("'ADMIN'"));
-        assertTrue(generated.contains("'OPERADOR'"));
+        assertTrue(generated.contains("'OPERACIONES'"));
         assertTrue(generated.contains("'GEOTECNIA'"));
         assertTrue(generated.contains("'LABORATORIO'"));
+        assertFalse(generated.contains("'OPERADOR'"));
+    }
+
+    @Test
+    void legacyOperadorConstraintIsDetectedAsOutdated() {
+        String legacy = "CHECK (role IN ('USER', 'ADMIN', 'OPERADOR', 'GEOTECNIA', 'LABORATORIO'))";
+        assertFalse(DatabaseMigration.checkAllowsAllRoles(legacy));
     }
 
     @Test
     void partialConstraintStillDetectedAsOutdated() {
-        String partial = "CHECK (role IN ('USER', 'ADMIN', 'OPERADOR'))";
+        String partial = "CHECK (role IN ('USER', 'ADMIN', 'OPERACIONES'))";
         assertFalse(DatabaseMigration.checkAllowsAllRoles(partial));
         assertTrue(Arrays.asList("GEOTECNIA", "LABORATORIO").stream().anyMatch(r -> !partial.contains("'" + r + "'")));
     }
