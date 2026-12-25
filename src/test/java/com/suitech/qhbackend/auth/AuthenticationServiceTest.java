@@ -79,4 +79,67 @@ class AuthenticationServiceTest {
 
         verify(repository, never()).save(any(User.class));
     }
+
+    @Test
+    void changePasswordUpdatesEncodedPasswordWhenCurrentMatches() {
+        User user = User.builder().id(1).username("luis").password("hash-viejo").role(Role.OPERACIONES).build();
+        when(repository.findByUsername("luis")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("vieja123", "hash-viejo")).thenReturn(true);
+        when(passwordEncoder.matches("nueva456", "hash-viejo")).thenReturn(false);
+        when(passwordEncoder.encode("nueva456")).thenReturn("hash-nuevo");
+
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("vieja123");
+        request.setNewPassword("nueva456");
+
+        service.changePassword("luis", request);
+
+        assertEquals("hash-nuevo", user.getPassword());
+        verify(repository).save(user);
+    }
+
+    @Test
+    void changePasswordRejectsWrongCurrentPassword() {
+        User user = User.builder().id(1).username("luis").password("hash-viejo").role(Role.USER).build();
+        when(repository.findByUsername("luis")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("incorrecta", "hash-viejo")).thenReturn(false);
+
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("incorrecta");
+        request.setNewPassword("nueva456");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.changePassword("luis", request));
+
+        assertEquals("La contraseña actual es incorrecta.", error.getMessage());
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(repository, never()).save(any(User.class));
+    }
+
+    @Test
+    void changePasswordRejectsInvalidNewPassword() {
+        ChangePasswordRequest blank = new ChangePasswordRequest();
+        blank.setCurrentPassword("vieja123");
+        blank.setNewPassword("   ");
+        assertThrows(IllegalArgumentException.class, () -> service.changePassword("luis", blank));
+
+        ChangePasswordRequest shortPassword = new ChangePasswordRequest();
+        shortPassword.setCurrentPassword("vieja123");
+        shortPassword.setNewPassword("123");
+        assertThrows(IllegalArgumentException.class, () -> service.changePassword("luis", shortPassword));
+
+        ChangePasswordRequest sameAsCurrent = new ChangePasswordRequest();
+        sameAsCurrent.setCurrentPassword("vieja123");
+        sameAsCurrent.setNewPassword("vieja123");
+        User user = User.builder().id(1).username("luis").password("hash-viejo").role(Role.USER).build();
+        when(repository.findByUsername("luis")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("vieja123", "hash-viejo")).thenReturn(true);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.changePassword("luis", sameAsCurrent));
+
+        assertEquals("La nueva contraseña debe ser diferente a la actual.", error.getMessage());
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(repository, never()).save(any(User.class));
+    }
 }
