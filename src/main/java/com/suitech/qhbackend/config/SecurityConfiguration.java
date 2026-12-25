@@ -46,6 +46,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/v1/canchas/**").authenticated()
                         .requestMatchers("/api/v1/canchas-capas/**").authenticated()
                         .requestMatchers("/api/v1/satellite/**").authenticated()
+                        .requestMatchers("/api/v1/pendientes/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
