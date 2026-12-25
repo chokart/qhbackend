@@ -42,8 +42,6 @@ public class OperatorController {
         operator.setCode(request.getCode() != null ? request.getCode().trim() : null);
         operator.setName(request.getName().trim());
         operator.setRole(request.getRole() != null && !request.getRole().trim().isEmpty() ? request.getRole().trim() : "OPERADOR");
-        operator.setEquipment(request.getEquipment() != null ? request.getEquipment().trim() : null);
-        operator.setActivity(request.getActivity() != null ? request.getActivity().trim() : null);
 
         if (request.getGroupId() != null && request.getGroupId() > 0) {
             Group group = groupRepository.findById(request.getGroupId())
@@ -102,12 +100,6 @@ public class OperatorController {
         if (request.getRole() != null) {
             operator.setRole(request.getRole().trim());
         }
-        if (request.getEquipment() != null) {
-            operator.setEquipment(request.getEquipment().trim());
-        }
-        if (request.getActivity() != null) {
-            operator.setActivity(request.getActivity().trim());
-        }
         Operator updatedOperator = repository.save(operator);
         return ResponseEntity.ok(updatedOperator);
     }
@@ -127,8 +119,6 @@ public class OperatorController {
         private String code;
         private String name;
         private String role;
-        private String equipment;
-        private String activity;
         private Integer groupId;
         private Boolean onlyDayShift;
     }
@@ -146,8 +136,6 @@ public class OperatorController {
     @Data
     public static class ChangeDetailsRequest {
         private String role;
-        private String equipment;
-        private String activity;
     }
 
     @Data
