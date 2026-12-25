@@ -81,6 +81,11 @@ public class SatelliteImageAnalyzerService {
                 }
                 int rgb = workImg.getRGB(x, y);
                 SatelliteZoneCategory cat = classifySwirPixel(rgb);
+                if (cat == null) {
+                    // Coberturas que ya no se identifican (suelo/roca/terreno y sin clasificar)
+                    grid[y][x] = IGNORE_CAT;
+                    continue;
+                }
                 grid[y][x] = cat.ordinal();
                 validPixels++;
             }
@@ -283,18 +288,14 @@ public class SatelliteImageAnalyzerService {
             return SatelliteZoneCategory.RELAVE_EXPUESTO;
         }
 
-        // 4. Suelo / Roca / Terreno natural circundante: beige, ocre, arena, amarillo claro
-        if (hue >= 28f && hue <= 72f && sat >= 0.10f && sat <= 0.60f && val >= 0.48f && r > b + 12) {
-            return SatelliteZoneCategory.SUELO_ROCA;
-        }
-
-        // 5. Relave seco / consolidado: marrón grisáceo, rosado-grisáceo, gris medio dentro del vaso
+        // 4. Relave seco / consolidado: marrón grisáceo, rosado-grisáceo, gris medio dentro del vaso
         if ((sat < 0.26f && val >= 0.22f && val < 0.78f)
                 || ((hue >= 330f || hue < 28f) && sat >= 0.06f && sat <= 0.38f && val >= 0.22f && val < 0.74f)) {
             return SatelliteZoneCategory.RELAVE_SECO;
         }
 
-        return SatelliteZoneCategory.OTRO;
+        // Suelo / roca / terreno y "otro / sin clasificar" ya no se identifican.
+        return null;
     }
 
     private boolean checkNdwiWaterConfirmation(BufferedImage ndwiImg, List<int[]> workPixels, int workW, int workH) {
@@ -538,11 +539,11 @@ public class SatelliteImageAnalyzerService {
             sb.append("No se detectó agua superficial ni relave húmedo/saturado, por lo que no hay porcentaje que calcular. ");
         }
 
-        double otherHa = expHa + dryHa
-                + areaByCat.getOrDefault(SatelliteZoneCategory.SUELO_ROCA, 0.0)
-                + areaByCat.getOrDefault(SatelliteZoneCategory.OTRO, 0.0);
-        if (otherHa > 0) {
-            sb.append(String.format("Otras coberturas detectadas: %.2f ha (sin porcentaje). ", otherHa));
+        if (expHa > 0) {
+            sb.append(String.format("Relave expuesto/sedimentos: %.2f ha. ", expHa));
+        }
+        if (dryHa > 0) {
+            sb.append(String.format("Relave seco consolidado: %.2f ha. ", dryHa));
         }
 
         if (hasNdwi) {

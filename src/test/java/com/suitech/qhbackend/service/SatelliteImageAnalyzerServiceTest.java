@@ -51,7 +51,8 @@ class SatelliteImageAnalyzerServiceTest {
 
         assertTrue(counts.containsKey(SatelliteZoneCategory.AGUA_SUPERFICIAL), "Debe detectar agua superficial");
         assertTrue(counts.containsKey(SatelliteZoneCategory.RELAVE_HUMEDO), "Debe detectar relave húmedo");
-        assertTrue(counts.containsKey(SatelliteZoneCategory.SUELO_ROCA), "Debe detectar suelo/roca");
+        assertFalse(counts.containsKey(SatelliteZoneCategory.SUELO_ROCA), "No debe identificar suelo/roca/terreno");
+        assertFalse(counts.containsKey(SatelliteZoneCategory.OTRO), "No debe identificar zonas sin clasificar");
 
         for (SatelliteZone z : analysis.getZones()) {
             assertNotNull(z.getCoordinatesJson());
