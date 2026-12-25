@@ -1,0 +1,121 @@
+package com.suitech.qhbackend.config;
+
+import com.suitech.qhbackend.model.Role;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Ajustes de esquema que Hibernate (ddl-auto=update) no aplica por sí solo.
+ *
+ * Con Hibernate 6 las columnas @Enumerated(EnumType.STRING) se crean con una
+ * restricción CHECK (o tipo enum nativo en PostgreSQL) que enumera los valores
+ * válidos al momento de crear la tabla. Al agregar nuevos roles al enum Role
+ * (OPERADOR, GEOTECNIA, LABORATORIO), un esquema ya existente conserva la
+ * restricción antigua y rechaza los valores nuevos al registrar usuarios.
+ *
+ * Esta migración es idempotente: revisa la columna _user.role y la habilita
+ * para todos los valores actuales de Role.
+ */
+@Slf4j
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@RequiredArgsConstructor
+public class DatabaseMigration implements CommandLineRunner {
+
+    private static final String USER_TABLE = "_user";
+
+    private final JdbcTemplate jdbc;
+
+    @Override
+    public void run(String... args) {
+        try {
+            if (!isPostgres()) return;
+            migrateUserRoleColumn();
+        } catch (Exception e) {
+            log.error("No se pudo ejecutar la migración de _user.role: {}", e.getMessage(), e);
+        }
+    }
+
+    private boolean isPostgres() {
+        try {
+            DataSource ds = jdbc.getDataSource();
+            if (ds == null) return false;
+            try (Connection connection = ds.getConnection()) {
+                String product = connection.getMetaData().getDatabaseProductName();
+                return product != null && product.toLowerCase(Locale.ROOT).contains("postgres");
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo detectar el motor de base de datos: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    void migrateUserRoleColumn() {
+        List<String> columns = jdbc.query(
+                "select column_name from information_schema.columns where table_name = ? and column_name = 'role'",
+                (rs, rowNum) -> rs.getString(1),
+                USER_TABLE
+        );
+        if (columns.isEmpty()) return;
+
+        // 1) Si la columna es un enum nativo de PostgreSQL, convertirla a varchar.
+        String udtName = jdbc.queryForObject(
+                "select udt_name from information_schema.columns where table_name = ? and column_name = 'role'",
+                String.class,
+                USER_TABLE
+        );
+        if (udtName != null && !udtName.equalsIgnoreCase("varchar") && !udtName.equalsIgnoreCase("text")) {
+            jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" ALTER COLUMN role TYPE varchar(64) USING role::text");
+            log.info("Columna _user.role convertida de tipo '{}' a varchar(64)", udtName);
+        }
+
+        // 2) Actualizar restricciones CHECK que limiten los roles.
+        List<Map<String, Object>> checks = jdbc.queryForList(
+                "select con.conname as name, pg_get_constraintdef(con.oid) as definition " +
+                        "from pg_constraint con join pg_class rel on rel.oid = con.conrelid " +
+                        "where rel.relname = ? and con.contype = 'c'",
+                USER_TABLE
+        );
+
+        String expectedCheck = buildRoleCheck();
+        for (Map<String, Object> row : checks) {
+            String name = String.valueOf(row.get("name"));
+            String definition = String.valueOf(row.get("definition"));
+            if (!definition.toLowerCase(Locale.ROOT).contains("role")) continue;
+            if (checkAllowsAllRoles(definition)) continue;
+
+            String quotedName = "\"" + name.replace("\"", "\"\"") + "\"";
+            jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" DROP CONSTRAINT " + quotedName);
+            jdbc.execute("ALTER TABLE \"" + USER_TABLE + "\" ADD CONSTRAINT " + quotedName + " " + expectedCheck);
+            log.info("Restricción _user.role '{}' actualizada para permitir todos los roles ({})", name, Arrays.toString(Role.values()));
+        }
+    }
+
+    static String buildRoleCheck() {
+        String roles = Arrays.stream(Role.values())
+                .map(r -> "'" + r.name() + "'")
+                .collect(Collectors.joining(", "));
+        return "CHECK (role IN (" + roles + "))";
+    }
+
+    static boolean checkAllowsAllRoles(String definition) {
+        if (definition == null) return false;
+        for (Role role : Role.values()) {
+            if (!definition.contains("'" + role.name() + "'")) return false;
+        }
+        return true;
+    }
+}

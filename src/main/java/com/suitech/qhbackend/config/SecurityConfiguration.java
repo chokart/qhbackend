@@ -52,10 +52,27 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) ->
+                                writeJsonError(response, 401, "TOKEN_EXPIRED",
+                                        "Tu sesión expiró o no es válida. Inicia sesión nuevamente."))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                writeJsonError(response, 403, "FORBIDDEN",
+                                        "No tienes permisos para realizar esta acción."))
+                )
                 .authenticationProvider(authenticationProvider)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    private static void writeJsonError(jakarta.servlet.http.HttpServletResponse response,
+                                       int status, String code, String message) throws java.io.IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write(
+                "{\"error\":\"" + code + "\",\"code\":\"" + code + "\",\"message\":\"" + message + "\"}"
+        );
     }
 
     @Bean
