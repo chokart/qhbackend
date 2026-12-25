@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -62,24 +63,27 @@ class SatelliteImageAnalyzerServiceTest {
 
         double focusPctSum = analysis.getZones().stream()
                 .filter(z -> z.getCategory() == SatelliteZoneCategory.AGUA_SUPERFICIAL
-                        || z.getCategory() == SatelliteZoneCategory.RELAVE_HUMEDO)
+                        || z.getCategory() == SatelliteZoneCategory.RELAVE_HUMEDO
+                        || z.getCategory() == SatelliteZoneCategory.RELAVE_SECO)
                 .mapToDouble(SatelliteZone::getPercentage)
                 .sum();
-        assertEquals(100.0, focusPctSum, 0.5, "Agua superficial + relave húmedo debe sumar 100%");
+        assertEquals(100.0, focusPctSum, 0.5, "Agua superficial + relave húmedo + relave seco debe sumar 100%");
         analysis.getZones().stream()
                 .filter(z -> z.getCategory() != SatelliteZoneCategory.AGUA_SUPERFICIAL
-                        && z.getCategory() != SatelliteZoneCategory.RELAVE_HUMEDO)
+                        && z.getCategory() != SatelliteZoneCategory.RELAVE_HUMEDO
+                        && z.getCategory() != SatelliteZoneCategory.RELAVE_SECO)
                 .forEach(z -> assertEquals(0.0, z.getPercentage(), 0.001,
-                        "Otras categorías no deben tener porcentaje"));
+                        "Categorías fuera del cálculo no deben tener porcentaje"));
     }
 
     @Test
-    void focusPercentagesOnlyUseWaterAndWetTailingsAndSum100() {
+    void focusPercentagesUseWaterWetAndDryTailingsAndSum100() {
         SatelliteImageAnalyzerService service = new SatelliteImageAnalyzerService();
         List<SatelliteZone> zones = new ArrayList<>(List.of(
                 SatelliteZone.builder().category(SatelliteZoneCategory.AGUA_SUPERFICIAL).areaHectares(10.0).percentage(99.0).build(),
                 SatelliteZone.builder().category(SatelliteZoneCategory.AGUA_SUPERFICIAL).areaHectares(20.0).percentage(99.0).build(),
-                SatelliteZone.builder().category(SatelliteZoneCategory.RELAVE_HUMEDO).areaHectares(70.0).percentage(99.0).build(),
+                SatelliteZone.builder().category(SatelliteZoneCategory.RELAVE_HUMEDO).areaHectares(30.0).percentage(99.0).build(),
+                SatelliteZone.builder().category(SatelliteZoneCategory.RELAVE_SECO).areaHectares(40.0).percentage(99.0).build(),
                 SatelliteZone.builder().category(SatelliteZoneCategory.SUELO_ROCA).areaHectares(100.0).percentage(99.0).build()
         ));
 
@@ -87,15 +91,27 @@ class SatelliteImageAnalyzerServiceTest {
 
         assertEquals(10.0, zones.get(0).getPercentage(), 0.001);
         assertEquals(20.0, zones.get(1).getPercentage(), 0.001);
-        assertEquals(70.0, zones.get(2).getPercentage(), 0.001);
-        assertEquals(0.0, zones.get(3).getPercentage(), 0.001);
-        double water = zones.get(0).getPercentage() + zones.get(1).getPercentage();
-        double wet = zones.get(2).getPercentage();
-        assertEquals(100.0, water + wet, 0.001);
+        assertEquals(30.0, zones.get(2).getPercentage(), 0.001);
+        assertEquals(40.0, zones.get(3).getPercentage(), 0.001);
+        assertEquals(0.0, zones.get(4).getPercentage(), 0.001);
+        double total = zones.get(0).getPercentage() + zones.get(1).getPercentage()
+                + zones.get(2).getPercentage() + zones.get(3).getPercentage();
+        assertEquals(100.0, total, 0.001);
     }
 
     @Test
-    void focusPercentagesAreZeroWhenNoWaterOrWetTailings() {
+    void oneDecimalDistributionAlwaysSumsExactly100() {
+        double[] thirds = SatelliteImageAnalyzerService.distributeOneDecimalPercentages(1.0, 1.0, 1.0);
+        assertEquals(100.0, Arrays.stream(thirds).sum(), 0.0001);
+        assertArrayEquals(new double[]{33.4, 33.3, 33.3}, thirds, 0.001);
+
+        double[] pct = SatelliteImageAnalyzerService.distributeOneDecimalPercentages(36.23, 125.24, 341.53, 141.85);
+        assertEquals(100.0, Arrays.stream(pct).sum(), 0.0001);
+        assertTrue(pct[0] > 0 && pct[1] > 0 && pct[2] > pct[0]);
+    }
+
+    @Test
+    void focusPercentagesAreZeroWhenNoFocusCategories() {
         SatelliteImageAnalyzerService service = new SatelliteImageAnalyzerService();
         List<SatelliteZone> zones = new ArrayList<>(List.of(
                 SatelliteZone.builder().category(SatelliteZoneCategory.SUELO_ROCA).areaHectares(50.0).percentage(80.0).build()

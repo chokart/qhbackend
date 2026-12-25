@@ -228,13 +228,14 @@ public class SatelliteImageAnalyzerService {
 
     static boolean isPercentageCategory(SatelliteZoneCategory category) {
         return category == SatelliteZoneCategory.AGUA_SUPERFICIAL
-                || category == SatelliteZoneCategory.RELAVE_HUMEDO;
+                || category == SatelliteZoneCategory.RELAVE_HUMEDO
+                || category == SatelliteZoneCategory.RELAVE_SECO;
     }
 
     /**
-     * Calcula el porcentaje únicamente para las zonas de AGUA_SUPERFICIAL y RELAVE_HUMEDO
-     * usando como 100% la suma de las áreas de ambas categorías. El resto de categorías
-     * queda con porcentaje 0 porque no participa del cálculo solicitado.
+     * Calcula el porcentaje únicamente para las zonas de AGUA_SUPERFICIAL, RELAVE_HUMEDO y
+     * RELAVE_SECO usando como 100% la suma de las áreas de esas tres categorías. El resto de
+     * categorías queda con porcentaje 0 porque no participa del cálculo solicitado.
      */
     void normalizeFocusPercentages(List<SatelliteZone> zones) {
         double focusArea = 0.0;
@@ -525,25 +526,22 @@ public class SatelliteImageAnalyzerService {
 
         double waterHa = areaByCat.getOrDefault(SatelliteZoneCategory.AGUA_SUPERFICIAL, 0.0);
         double wetHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_HUMEDO, 0.0);
-        double expHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_EXPUESTO, 0.0);
         double dryHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_SECO, 0.0);
-        double focusHa = waterHa + wetHa;
+        double expHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_EXPUESTO, 0.0);
+        double focusHa = waterHa + wetHa + dryHa;
 
         if (focusHa > 0) {
-            double waterPct = round1(waterHa * 100.0 / focusHa);
-            double wetPct = round1(100.0 - waterPct);
-            sb.append(String.format("Agua superficial: %.2f ha (%.1f%%). ", waterHa, waterPct));
-            sb.append(String.format("Relave húmedo/saturado: %.2f ha (%.1f%%). ", wetHa, wetPct));
-            sb.append("Los porcentajes se calculan solo entre ambas categorías (suma = 100%). ");
+            double[] pct = distributeOneDecimalPercentages(waterHa, wetHa, dryHa);
+            sb.append(String.format("Agua superficial: %.2f ha (%.1f%%). ", waterHa, pct[0]));
+            sb.append(String.format("Relave húmedo/saturado: %.2f ha (%.1f%%). ", wetHa, pct[1]));
+            sb.append(String.format("Relave seco consolidado: %.2f ha (%.1f%%). ", dryHa, pct[2]));
+            sb.append("Los porcentajes se calculan solo entre estas tres categorías (suma = 100%). ");
         } else {
-            sb.append("No se detectó agua superficial ni relave húmedo/saturado, por lo que no hay porcentaje que calcular. ");
+            sb.append("No se detectó agua superficial, relave húmedo/saturado ni relave seco consolidado, por lo que no hay porcentaje que calcular. ");
         }
 
         if (expHa > 0) {
-            sb.append(String.format("Relave expuesto/sedimentos: %.2f ha. ", expHa));
-        }
-        if (dryHa > 0) {
-            sb.append(String.format("Relave seco consolidado: %.2f ha. ", dryHa));
+            sb.append(String.format("Relave expuesto/sedimentos: %.2f ha (sin porcentaje). ", expHa));
         }
 
         if (hasNdwi) {
@@ -555,6 +553,46 @@ public class SatelliteImageAnalyzerService {
         }
 
         return sb.toString().trim();
+    }
+
+    /**
+     * Reparte 100% en décimas (un decimal) usando el método del mayor resto, de modo que
+     * la suma de los porcentajes mostrados sea exactamente 100.0.
+     */
+    static double[] distributeOneDecimalPercentages(double... parts) {
+        int n = parts.length;
+        double[] result = new double[n];
+        double total = 0.0;
+        for (double v : parts) {
+            total += Math.max(0.0, v);
+        }
+        if (total <= 0.0 || n == 0) {
+            return result;
+        }
+
+        int[] tenths = new int[n];
+        double[] remainders = new double[n];
+        int assigned = 0;
+        for (int i = 0; i < n; i++) {
+            double exact = Math.max(0.0, parts[i]) * 1000.0 / total;
+            tenths[i] = (int) Math.floor(exact);
+            remainders[i] = exact - tenths[i];
+            assigned += tenths[i];
+        }
+
+        int remaining = 1000 - assigned;
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, (a, b) -> Double.compare(remainders[b], remainders[a]));
+        for (int k = 0; k < remaining; k++) {
+            tenths[order[k % n]]++;
+        }
+        for (int i = 0; i < n; i++) {
+            result[i] = tenths[i] / 10.0;
+        }
+        return result;
     }
 
     private double round1(double val) {
