@@ -178,7 +178,6 @@ public class SatelliteImageAnalyzerService {
 
                 double areaOrigPx = pixels.size() * pixelAreaOrigPerWork;
                 double areaHa = areaOrigPx * hectaresPerOrigPixel;
-                double pct = (pixels.size() * 100.0) / validPixels;
 
                 boolean ndwiConfirmed = false;
                 if (ndwiImg != null && (cat == SatelliteZoneCategory.AGUA_SUPERFICIAL || cat == SatelliteZoneCategory.RELAVE_HUMEDO)) {
@@ -198,7 +197,7 @@ public class SatelliteImageAnalyzerService {
                         .ndwiConfirmed(ndwiConfirmed)
                         .areaPixels(round1(areaOrigPx))
                         .areaHectares(round2(areaHa))
-                        .percentage(round2(pct))
+                        .percentage(0.0)
                         .coordinatesJson(coordsJson)
                         .build();
 
@@ -212,10 +211,42 @@ public class SatelliteImageAnalyzerService {
             detectedZones = new ArrayList<>(detectedZones.subList(0, 60));
         }
 
+        // Porcentajes solo para Agua Superficial y Relave Húmedo / Saturado:
+        // se calculan sobre la suma de ambas categorías (entre las dos = 100%).
+        normalizeFocusPercentages(detectedZones);
+
         analysis.getZones().clear();
         analysis.getZones().addAll(detectedZones);
         analysis.setStatus("ANALIZADO");
         analysis.setSummaryText(buildInterpretationSummary(detectedZones, ndwiImg != null));
+    }
+
+    static boolean isPercentageCategory(SatelliteZoneCategory category) {
+        return category == SatelliteZoneCategory.AGUA_SUPERFICIAL
+                || category == SatelliteZoneCategory.RELAVE_HUMEDO;
+    }
+
+    /**
+     * Calcula el porcentaje únicamente para las zonas de AGUA_SUPERFICIAL y RELAVE_HUMEDO
+     * usando como 100% la suma de las áreas de ambas categorías. El resto de categorías
+     * queda con porcentaje 0 porque no participa del cálculo solicitado.
+     */
+    void normalizeFocusPercentages(List<SatelliteZone> zones) {
+        double focusArea = 0.0;
+        for (SatelliteZone z : zones) {
+            if (isPercentageCategory(z.getCategory())) {
+                focusArea += z.getAreaHectares() != null ? z.getAreaHectares() : 0.0;
+            }
+        }
+
+        for (SatelliteZone z : zones) {
+            if (isPercentageCategory(z.getCategory()) && focusArea > 0) {
+                double area = z.getAreaHectares() != null ? z.getAreaHectares() : 0.0;
+                z.setPercentage(round2(area * 100.0 / focusArea));
+            } else {
+                z.setPercentage(0.0);
+            }
+        }
     }
 
     /**
@@ -479,12 +510,10 @@ public class SatelliteImageAnalyzerService {
 
     private String buildInterpretationSummary(List<SatelliteZone> zones, boolean hasNdwi) {
         Map<SatelliteZoneCategory, Double> areaByCat = new EnumMap<>(SatelliteZoneCategory.class);
-        Map<SatelliteZoneCategory, Double> pctByCat = new EnumMap<>(SatelliteZoneCategory.class);
         boolean anyNdwiConfirmed = false;
 
         for (SatelliteZone z : zones) {
             areaByCat.merge(z.getCategory(), z.getAreaHectares(), Double::sum);
-            pctByCat.merge(z.getCategory(), z.getPercentage(), Double::sum);
             if (Boolean.TRUE.equals(z.getNdwiConfirmed())) {
                 anyNdwiConfirmed = true;
             }
@@ -497,20 +526,23 @@ public class SatelliteImageAnalyzerService {
         double wetHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_HUMEDO, 0.0);
         double expHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_EXPUESTO, 0.0);
         double dryHa = areaByCat.getOrDefault(SatelliteZoneCategory.RELAVE_SECO, 0.0);
+        double focusHa = waterHa + wetHa;
 
-        if (waterHa > 0) {
-            sb.append(String.format("Agua superficial estimada: %.2f ha (%.1f%%). ",
-                    waterHa, pctByCat.getOrDefault(SatelliteZoneCategory.AGUA_SUPERFICIAL, 0.0)));
+        if (focusHa > 0) {
+            double waterPct = round1(waterHa * 100.0 / focusHa);
+            double wetPct = round1(100.0 - waterPct);
+            sb.append(String.format("Agua superficial: %.2f ha (%.1f%%). ", waterHa, waterPct));
+            sb.append(String.format("Relave húmedo/saturado: %.2f ha (%.1f%%). ", wetHa, wetPct));
+            sb.append("Los porcentajes se calculan solo entre ambas categorías (suma = 100%). ");
+        } else {
+            sb.append("No se detectó agua superficial ni relave húmedo/saturado, por lo que no hay porcentaje que calcular. ");
         }
-        if (wetHa > 0) {
-            sb.append(String.format("Relave húmedo/saturado: %.2f ha (%.1f%%). ",
-                    wetHa, pctByCat.getOrDefault(SatelliteZoneCategory.RELAVE_HUMEDO, 0.0)));
-        }
-        if (expHa > 0) {
-            sb.append(String.format("Relave expuesto/sedimentos: %.2f ha. ", expHa));
-        }
-        if (dryHa > 0) {
-            sb.append(String.format("Relave seco consolidado: %.2f ha. ", dryHa));
+
+        double otherHa = expHa + dryHa
+                + areaByCat.getOrDefault(SatelliteZoneCategory.SUELO_ROCA, 0.0)
+                + areaByCat.getOrDefault(SatelliteZoneCategory.OTRO, 0.0);
+        if (otherHa > 0) {
+            sb.append(String.format("Otras coberturas detectadas: %.2f ha (sin porcentaje). ", otherHa));
         }
 
         if (hasNdwi) {
