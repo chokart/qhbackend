@@ -43,13 +43,16 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/v1/admin/**").hasAuthority("ADMIN")
                         .requestMatchers("/api/v1/users/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/equipment/**").hasAuthority("ADMIN")
-                        .requestMatchers("/api/v1/equipment/**").authenticated()
-                        .requestMatchers("/api/v1/operators/**").authenticated()
-                        .requestMatchers("/api/v1/canchas/**").authenticated()
-                        .requestMatchers("/api/v1/canchas-capas/**").authenticated()
-                        .requestMatchers("/api/v1/satellite/**").authenticated()
-                        .requestMatchers("/api/v1/pendientes/**").authenticated()
-                        .anyRequest().authenticated()
+                        // El módulo de Canchas está disponible para todos los usuarios autenticados
+                        .requestMatchers("/api/v1/canchas/**", "/api/v1/canchas-capas/**").authenticated()
+                        // Los modales de Cancha necesitan listar operadores
+                        .requestMatchers(HttpMethod.GET, "/api/v1/operators").authenticated()
+                        // Resto de módulos: LABORATORIO y GEOTECNIA solo pueden ver Canchas
+                        .requestMatchers("/api/v1/equipment/**").hasAnyAuthority("ADMIN", "USER", "OPERACIONES")
+                        .requestMatchers("/api/v1/operators/**").hasAnyAuthority("ADMIN", "USER", "OPERACIONES")
+                        .requestMatchers("/api/v1/satellite/**", "/api/v1/pendientes/**")
+                        .hasAnyAuthority("ADMIN", "USER", "OPERACIONES")
+                        .anyRequest().hasAnyAuthority("ADMIN", "USER", "OPERACIONES")
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
